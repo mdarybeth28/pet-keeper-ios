@@ -13,7 +13,19 @@ struct SummaryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(spacing: 6) {
-                    Text(pet.speciesEmoji).font(.system(size: 52))
+                    if let urlString = pet.photoUrl, let url = URL(string: urlString) {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill()
+                            } else {
+                                Text(pet.speciesEmoji).font(.system(size: 52))
+                            }
+                        }
+                        .frame(width: 96, height: 96)
+                        .clipShape(Circle())
+                    } else {
+                        Text(pet.speciesEmoji).font(.system(size: 52))
+                    }
                     Text(pet.name)
                         .font(.title).fontWeight(.bold)
                         .foregroundStyle(Theme.greenDark)
@@ -50,6 +62,7 @@ struct SummaryView: View {
         VStack(alignment: .leading, spacing: 8) {
             kv("Birthday", pet.birthday.map { Record.formatDay($0) })
             kv("Weight", pet.weight)
+            kv("Microchip #", pet.chipNumber)
             kv("Food", pet.food)
             kv("Allergies", pet.allergies)
             kv("Notes & quirks", pet.notes)
@@ -136,6 +149,7 @@ struct SummaryView: View {
         }
         add("Birthday", pet.birthday.map { Record.formatDay($0) })
         add("Weight", pet.weight)
+        add("Microchip #", pet.chipNumber)
         add("Food", pet.food)
         add("Allergies", pet.allergies)
         add("Notes & quirks", pet.notes)

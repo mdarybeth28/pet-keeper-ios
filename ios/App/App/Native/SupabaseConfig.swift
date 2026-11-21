@@ -38,6 +38,13 @@ enum SupabaseConfig {
         projectURL.appendingPathComponent("storage/v1/object/\(bucket)/\(path)")
     }
 
+    /// The public read door for one object in a PUBLIC bucket —
+    /// the pet-photos bucket is public, so this URL is the photo
+    /// link the web app stores on the pet row (photo_url).
+    static func storagePublicURL(bucket: String, path: String) -> URL {
+        projectURL.appendingPathComponent("storage/v1/object/public/\(bucket)/\(path)")
+    }
+
     static func restURL(_ path: String) -> URL {
         projectURL.appendingPathComponent("rest/v1/\(path)")
     }

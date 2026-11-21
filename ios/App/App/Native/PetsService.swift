@@ -35,7 +35,7 @@ extension PetsService {
     /// The row both the insert and the update send — one shape,
     /// so the two can never drift apart.
     static func petRow(ownerId: String, name: String, species: String,
-                       breed: String, birthday: String?, weight: String,
+                       breed: String, birthday: String?, weight: String, chipNumber: String,
                        vetClinic: String, vetName: String, vetPhone: String,
                        food: String, allergies: String, notes: String) -> [String: Any] {
         func orNull(_ s: String) -> Any {
@@ -49,6 +49,7 @@ extension PetsService {
             "breed": orNull(breed),
             "birthday": birthday ?? NSNull(),
             "weight": orNull(weight),
+            "chip_number": orNull(chipNumber),
             "vet_clinic": orNull(vetClinic),
             "vet_name": orNull(vetName),
             "vet_phone": orNull(vetPhone),
@@ -114,6 +115,61 @@ extension PetsService {
         var patch = fields
         patch["updated_at"] = ISO8601DateFormatter().string(from: Date())
         try await updatePet(accessToken: accessToken, petId: petId, row: patch)
+    }
+
+    // ── Pet photo ─────────────────────────────────────────────
+    // The web app's shape, step for step: the pet row always
+    // saves FIRST; then the picture uploads to the public
+    // pet-photos bucket at <owner>/<pet>.jpg (upsert — a new
+    // picture replaces the old one at the same path), and the
+    // public URL is patched onto the row as photo_url. Removing
+    // deletes the object and nulls the column. A picture problem
+    // must never block saving the pet, so the form treats these
+    // as best-effort after the row is safe.
+
+    static func uploadPetPhoto(accessToken: String, ownerId: String, petId: String, imageData: Data) async throws {
+        let path = "\(ownerId)/\(petId).jpg"
+        var upload = URLRequest(url: SupabaseConfig.storageObjectURL(bucket: "pet-photos", path: path))
+        upload.httpMethod = "POST"
+        for (key, value) in SupabaseConfig.baseHeaders(accessToken: accessToken) {
+            upload.setValue(value, forHTTPHeaderField: key)
+        }
+        upload.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        upload.setValue("true", forHTTPHeaderField: "x-upsert")
+        upload.httpBody = imageData
+        let (data, response) = try await URLSession.shared.data(for: upload)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            throw serviceError(data: data, status: status, fallback: "That picture didn't save (HTTP \(status)).")
+        }
+        let publicURL = SupabaseConfig.storagePublicURL(bucket: "pet-photos", path: path).absoluteString
+        try await patchPetFields(accessToken: accessToken, petId: petId, fields: ["photo_url": publicURL])
+    }
+
+    static func removePetPhoto(accessToken: String, ownerId: String, petId: String) async throws {
+        let path = "\(ownerId)/\(petId).jpg"
+        var remove = URLRequest(url: SupabaseConfig.storageObjectURL(bucket: "pet-photos", path: path))
+        remove.httpMethod = "DELETE"
+        for (key, value) in SupabaseConfig.baseHeaders(accessToken: accessToken) {
+            remove.setValue(value, forHTTPHeaderField: key)
+        }
+        _ = try? await URLSession.shared.data(for: remove)
+        try await patchPetFields(accessToken: accessToken, petId: petId, fields: ["photo_url": NSNull()])
+    }
+
+    // ── Sitter share ──────────────────────────────────────────
+    // The token is 24 random bytes as hex — 48 characters, the
+    // web app's makeShareToken() exactly. UInt8.random draws
+    // from the system random source, which is the secure one.
+
+    static func makeShareToken() -> String {
+        (0..<24).map { _ in String(format: "%02x", Int(UInt8.random(in: UInt8.min...UInt8.max))) }.joined()
+    }
+
+    /// The public sitter page lives on the website — this is
+    /// the one link the app hands out for it.
+    static func sitterLink(token: String) -> String {
+        "https://yourpetkeeper.com/?sitter=\(token)"
     }
 
     static func serviceError(data: Data, status: Int, fallback: String) -> NSError {

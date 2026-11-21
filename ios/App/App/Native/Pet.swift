@@ -13,6 +13,10 @@ struct Pet: Codable, Identifiable, Equatable {
     let breed: String?
     let birthday: String?
     let weight: String?
+    let chipNumber: String?
+    let photoUrl: String?
+    let shareToken: String?
+    let sitterNotes: String?
     let vetClinic: String?
     let vetName: String?
     let vetPhone: String?
@@ -29,6 +33,10 @@ struct Pet: Codable, Identifiable, Equatable {
         case breed
         case birthday
         case weight
+        case chipNumber = "chip_number"
+        case photoUrl = "photo_url"
+        case shareToken = "share_token"
+        case sitterNotes = "sitter_notes"
         case vetClinic = "vet_clinic"
         case vetName = "vet_name"
         case vetPhone = "vet_phone"

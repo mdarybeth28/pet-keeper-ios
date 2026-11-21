@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The native pet screen: one pet's fields and its records, read
 /// from the real `pets` / `records` tables — and, since the
@@ -21,6 +22,9 @@ struct PetDetailView: View {
     @State private var showReceipt = false
     @State private var confirmDeletePet = false
     @State private var actionError: String?
+    @State private var sitterNotesDraft = ""
+    @State private var sitterBusy = false
+    @State private var sitterMessage: String?
 
     private static let groupOrder: [(kind: String, heading: String)] = [
         ("vaccination", "💉 Vaccinations"),
@@ -30,13 +34,26 @@ struct PetDetailView: View {
 
     init(pet: Pet) {
         _petState = State(initialValue: pet)
+        _sitterNotesDraft = State(initialValue: pet.sitterNotes ?? "")
     }
 
     var body: some View {
         List {
             Section {
                 HStack(spacing: 12) {
-                    Text(petState.speciesEmoji).font(.largeTitle)
+                    if let urlString = petState.photoUrl, let url = URL(string: urlString) {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill()
+                            } else {
+                                Text(petState.speciesEmoji).font(.largeTitle)
+                            }
+                        }
+                        .frame(width: 64, height: 64)
+                        .clipShape(Circle())
+                    } else {
+                        Text(petState.speciesEmoji).font(.largeTitle)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(petState.name).font(.title3).fontWeight(.semibold)
                         Text(petState.subtitle)
@@ -71,10 +88,11 @@ struct PetDetailView: View {
             Section(header: Text("Basics")) {
                 fieldRow("Birthday", petState.birthday.map { Record.formatDay($0) })
                 fieldRow("Weight", petState.weight)
+                fieldRow("Microchip #", petState.chipNumber)
                 fieldRow("Food", petState.food)
                 fieldRow("Allergies", petState.allergies)
                 fieldRow("Notes & quirks", petState.notes)
-                if [petState.birthday, petState.weight, petState.food, petState.allergies, petState.notes]
+                if [petState.birthday, petState.weight, petState.chipNumber, petState.food, petState.allergies, petState.notes]
                     .allSatisfy({ ($0 ?? "").isEmpty }) {
                     Text("No basics added yet — tap Edit up top to add them.")
                         .font(.subheadline)
@@ -93,6 +111,66 @@ struct PetDetailView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+            }
+            .listRowBackground(Color.white)
+
+            Section(header: Text("🧑‍🤝‍🧑 Share with a sitter")) {
+                Text("Notes for the sitter")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $sitterNotesDraft)
+                    .frame(minHeight: 84)
+                Button {
+                    Task { await saveSitterNotes() }
+                } label: {
+                    Label("Save sitter notes", systemImage: "checkmark.circle.fill")
+                        .fontWeight(.semibold)
+                }
+                .disabled(sitterBusy)
+
+                if let token = petState.shareToken, !token.isEmpty {
+                    Text("Your sitter link — anybody with it can see this one page, and nothing else")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(PetsService.sitterLink(token: token))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    ShareLink(item: PetsService.sitterLink(token: token)) {
+                        Label("Share the link", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        UIPasteboard.general.string = PetsService.sitterLink(token: token)
+                        sitterMessage = "Link copied ✓ — send it to your sitter."
+                    } label: {
+                        Label("Copy the link", systemImage: "doc.on.doc")
+                    }
+                    Button("Make a new link") { Task { await setShareToken(PetsService.makeShareToken()) } }
+                        .disabled(sitterBusy)
+                    Button("Turn off sharing") { Task { await setShareToken(nil) } }
+                        .disabled(sitterBusy)
+                    Text("Making a new link, or turning sharing off, kills the old link right away.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button {
+                        Task { await setShareToken(PetsService.makeShareToken()) }
+                    } label: {
+                        Label("Make my sitter link", systemImage: "link")
+                            .fontWeight(.semibold)
+                    }
+                    .disabled(sitterBusy)
+                    Text("The link opens one view-only page: this pet's photo, food, medicines, vet, and your sitter notes. No sign-in for the sitter, and they can't change a thing.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let sitterMessage {
+                    Text(sitterMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.greenDark)
+                }
+                if sitterBusy { ProgressView() }
             }
             .listRowBackground(Color.white)
 
@@ -263,6 +341,42 @@ struct PetDetailView: View {
         if let all = try? await PetsService.fetchPets(accessToken: token),
            let fresh = all.first(where: { $0.id == petState.id }) {
             petState = fresh
+        }
+    }
+
+    /// Save the sitter notes (blank clears them) — the web's
+    /// pdSitterNotesSave, same words on success.
+    private func saveSitterNotes() async {
+        guard let token = await session.validAccessToken() else { return }
+        sitterBusy = true
+        defer { sitterBusy = false }
+        let trimmed = sitterNotesDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await PetsService.patchPetFields(
+                accessToken: token, petId: petState.id,
+                fields: ["sitter_notes": trimmed.isEmpty ? NSNull() : trimmed])
+            sitterMessage = "Sitter notes saved ✓"
+            await reloadPet()
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    /// Make / remake / kill the sitter link — a token patch,
+    /// exactly the web's setShareToken(). The public page
+    /// itself lives on the website; this only sets the token.
+    private func setShareToken(_ newToken: String?) async {
+        guard let token = await session.validAccessToken() else { return }
+        sitterBusy = true
+        defer { sitterBusy = false }
+        do {
+            try await PetsService.patchPetFields(
+                accessToken: token, petId: petState.id,
+                fields: ["share_token": newToken ?? NSNull()])
+            sitterMessage = newToken != nil ? "Sitter link is live ✓" : "Sharing is off — that link is dead now."
+            await reloadPet()
+        } catch {
+            actionError = error.localizedDescription
         }
     }
 

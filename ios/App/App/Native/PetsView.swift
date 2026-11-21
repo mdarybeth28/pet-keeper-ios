@@ -96,7 +96,19 @@ struct PetsView: View {
                         PetDetailView(pet: pet)
                     } label: {
                         HStack(spacing: 12) {
-                            Text(pet.speciesEmoji).font(.title)
+                            if let urlString = pet.photoUrl, let url = URL(string: urlString) {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().scaledToFill()
+                                    } else {
+                                        Text(pet.speciesEmoji).font(.title)
+                                    }
+                                }
+                                .frame(width: 44, height: 44)
+                                .clipShape(Circle())
+                            } else {
+                                Text(pet.speciesEmoji).font(.title)
+                            }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(pet.name).font(.headline)
                                 Text(pet.subtitle)
