@@ -32,6 +32,7 @@ struct PaywallView: View {
                 appleDoor
                 if StoreConfig.linkOutEnabledUS { webDoor }
                 restoreRow
+                legalBlock
                 signOutRow
             }
             .padding()
@@ -172,6 +173,26 @@ struct PaywallView: View {
             Text("Bought Pet Keeper in the app before — on this phone or another one? Restore brings the purchase back, then we check your account again.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Guideline 3.1.2(c) block (added 2026-12-04 after Apple's note on
+    /// 1.0 (3)): the purchase flow itself must carry the subscription's
+    /// title, length and price, the auto-renewal terms, and FUNCTIONAL
+    /// links to the Terms of Use (EULA) and the Privacy Policy.
+    private var legalBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("Pet Keeper Premium — $3.99/month or $29.99/year")
+                .font(.subheadline).fontWeight(.semibold)
+            Text("Payment is charged to your Apple ID when you confirm the purchase. Your subscription automatically renews unless you cancel it at least 24 hours before the current period ends, and your account is charged for renewal within 24 hours before the period ends. You can manage or cancel your subscription any time in your Apple ID account settings.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 16) {
+                Link("Terms of Use (EULA)", destination: StoreConfig.termsURL)
+                Link("Privacy Policy", destination: StoreConfig.privacyURL)
+            }
+            .font(.subheadline)
         }
     }
 

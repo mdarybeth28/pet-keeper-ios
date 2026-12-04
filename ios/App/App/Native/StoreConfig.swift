@@ -39,6 +39,13 @@ enum StoreConfig {
     static let webMonthlyURL = URL(string: "https://buy.stripe.com/aFacN5dsG8uX5dz0xB0ZW03")!
     static let webYearlyURL = URL(string: "https://buy.stripe.com/9B68wP3S68uXaxTeor0ZW02")!
 
+    // MARK: Legal links (Guideline 3.1.2(c) — shown in the paywall)
+
+    /// Standard Apple EULA — the same terms the App Store description
+    /// links to. Privacy lives on the Pet Keeper site (verified live).
+    static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula")!
+    static let privacyURL = URL(string: "https://yourpetkeeper.com/privacy.html")!
+
     // MARK: Owner accounts (mirrors the web app's OWNER_EMAILS)
 
     /// The web gate lets Mary's own emails in without an
